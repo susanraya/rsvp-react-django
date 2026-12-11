@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Tabs } = UI;
@@ -74,7 +76,7 @@ export default function Screen() {
     setPassword("");
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const found = {};
     const value = email.trim().toLowerCase();
@@ -90,18 +92,41 @@ export default function Screen() {
     setFormError(null);
     if (Object.keys(found).length > 0) return;
 
-    setStatus("submitting");
-    timerRef.current = setTimeout(() => {
-      if (mode === "signup") {
-        if (accounts.indexOf(value) !== -1) {
+    if (mode === "signup") {
+      setStatus("submitting");
+      try {
+        const { data, error, response } = await api.POST("/api/auth/signup", {
+          body: { email: value, password },
+        });
+        if (error) {
           setStatus("idle");
-          setErrors({ email: "duplicate" });
+          if (response && response.status === 409) {
+            setErrors({ email: "duplicate" });
+            return;
+          }
+          const fieldErrors = {};
+          (error.field_errors || []).forEach((fe) => {
+            fieldErrors[fe.field] = fe.message;
+          });
+          if (Object.keys(fieldErrors).length > 0) {
+            setErrors(fieldErrors);
+          } else {
+            setFormError(error.message || "Something went wrong. Please try again.");
+          }
           return;
         }
+        setSessionToken(data.session_token);
         setAccounts(accounts.concat(value));
         setStatus("done");
-        return;
+      } catch {
+        setStatus("idle");
+        setFormError("Something went wrong. Please try again.");
       }
+      return;
+    }
+
+    setStatus("submitting");
+    timerRef.current = setTimeout(() => {
       if (password.length < 8) {
         setStatus("idle");
         setFormError("That email and password do not match an account. Check both and try again.");
