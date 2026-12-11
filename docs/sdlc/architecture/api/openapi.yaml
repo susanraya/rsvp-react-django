@@ -2,6 +2,409 @@
 openapi: 3.1.0
 info:
   title: rsvp react django
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /api/auth/login:
+    post:
+      summary: Authenticate organiser; returns opaque session token in body; generic
+        error on mismatch.
+      description: Authenticate organiser; returns opaque session token in body; generic
+        error on mismatch.
+      operationId: post_api_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: 200 {token} or 401 generic
+  /api/auth/logout:
+    post:
+      summary: Revoke the current session token server-side.
+      description: Revoke the current session token server-side.
+      operationId: post_api_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: none
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /api/auth/signup:
+    post:
+      summary: Create an organiser account; rejects an already-registered email and
+        invalid email/weak password with field errors; sign
+      description: Create an organiser account; rejects an already-registered email
+        and invalid email/weak password with field errors; signs in on success.
+      operationId: post_api_auth_signup
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{email, password}'
+      responses:
+        '200':
+          description: 201 {token, organiser} or 400 field errors or 409 email exists
+  /api/events:
+    get:
+      summary: List only the signed-in organiser's events with confirmed count and
+        max.
+      description: List only the signed-in organiser's events with confirmed count
+        and max.
+      operationId: get_api_events
+      parameters: []
+      responses:
+        '200':
+          description: 200 [{id, name, event_date, place, max_guests, confirmed_count,
+            public_token, status}]
+      security:
+      - bearerAuth: []
+    post:
+      summary: Create an event with name, date, place and positive max guests; generates
+        the public link.
+      description: Create an event with name, date, place and positive max guests;
+        generates the public link.
+      operationId: post_api_events
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name, event_date, place, max_guests}'
+      responses:
+        '200':
+          description: 201 {event} or 400 field errors
+      security:
+      - bearerAuth: []
+  /api/events/{id}:
+    get:
+      summary: Fetch one owned event; refuses another organiser's event.
+      description: Fetch one owned event; refuses another organiser's event.
+      operationId: get_api_events_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {event} or 404
+      security:
+      - bearerAuth: []
+    patch:
+      summary: Edit owned event details including max guests; lowering below the confirmed
+        count keeps existing RSVPs but blocks new on
+      description: Edit owned event details including max guests; lowering below the
+        confirmed count keeps existing RSVPs but blocks new ones until count falls
+        below.
+      operationId: patch_api_events_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name?, event_date?, place?, max_guests?}'
+      responses:
+        '200':
+          description: 200 {event} or 400/404
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Cancel/delete an owned event so its public link no longer accepts RSVPs.
+      description: Cancel/delete an owned event so its public link no longer accepts
+        RSVPs.
+      operationId: delete_api_events_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 404
+      security:
+      - bearerAuth: []
+  /api/events/{id}/guests:
+    get:
+      summary: List confirmed guests (name, email) and total count for an owned event.
+      description: List confirmed guests (name, email) and total count for an owned
+        event.
+      operationId: get_api_events_id_guests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {guests:[{id, name, email}], confirmed_count}
+      security:
+      - bearerAuth: []
+    post:
+      summary: Manually add a guest when below capacity and email not already present;
+        else told full or duplicate.
+      description: Manually add a guest when below capacity and email not already
+        present; else told full or duplicate.
+      operationId: post_api_events_id_guests
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name, email}'
+      responses:
+        '200':
+          description: 201 {guest} or 409 full/duplicate or 400
+      security:
+      - bearerAuth: []
+  /api/events/{id}/guests/{guestId}:
+    delete:
+      summary: Remove a guest; confirmed count drops and a slot is freed.
+      description: Remove a guest; confirmed count drops and a slot is freed.
+      operationId: delete_api_events_id_guests_guestid
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: guestId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 404
+      security:
+      - bearerAuth: []
+  /api/public/events/{public_token}:
+    get:
+      summary: Public event view for guests; returns details or a not-available message
+        for a cancelled/deleted event.
+      description: Public event view for guests; returns details or a not-available
+        message for a cancelled/deleted event.
+      operationId: get_api_public_events_public_token
+      parameters:
+      - name: public_token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {name, event_date, place, is_full} or 404/410
+  /api/public/events/{public_token}/rsvp:
+    post:
+      summary: Guest RSVP; enforces capacity and duplicate-email rules transactionally;
+        triggers confirmation email.
+      description: Guest RSVP; enforces capacity and duplicate-email rules transactionally;
+        triggers confirmation email.
+      operationId: post_api_public_events_public_token_rsvp
+      parameters:
+      - name: public_token
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name, email}'
+      responses:
+        '200':
+          description: 201 {confirmation} or 409 full/duplicate or 400 field errors
+            or 410 unavailable
+  /api/rsvp/{manage_token}:
+    get:
+      summary: Resolve a tokenised guest link to show their RSVP; message if invalid
+        or already cancelled.
+      description: Resolve a tokenised guest link to show their RSVP; message if invalid
+        or already cancelled.
+      operationId: get_api_rsvp_manage_token
+      parameters:
+      - name: manage_token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 {name, email, event} or 404
+      security:
+      - bearerAuth: []
+    patch:
+      summary: Guest edits own name/email keeping the slot; refuses an email that
+        duplicates another RSVP for the same event.
+      description: Guest edits own name/email keeping the slot; refuses an email that
+        duplicates another RSVP for the same event.
+      operationId: patch_api_rsvp_manage_token
+      parameters:
+      - name: manage_token
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{name?, email?}'
+      responses:
+        '200':
+          description: 200 {rsvp} or 409 duplicate or 404
+      security:
+      - bearerAuth: []
+    delete:
+      summary: Guest cancels own RSVP; count drops, slot freed; optional cancel email
+        sent.
+      description: Guest cancels own RSVP; count drops, slot freed; optional cancel
+        email sent.
+      operationId: delete_api_rsvp_manage_token
+      parameters:
+      - name: manage_token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 204 or 404
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    organiser:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        password_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - created_at
+    session_token:
+      type: object
+      properties:
+        token:
+          type: string
+        organiser_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+      required:
+      - token
+      - organiser_id
+      - created_at
+      - expires_at
+    event:
+      type: object
+      properties:
+        id:
+          type: string
+        organiser_id:
+          type: string
+        name:
+          type: string
+        event_date:
+          type: string
+          format: date
+        place:
+          type: string
+        max_guests:
+          type: integer
+        public_token:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - organiser_id
+      - name
+      - event_date
+      - place
+      - max_guests
+      - public_token
+      - status
+      - created_at
+    guest:
+      type: object
+      properties:
+        id:
+          type: string
+        event_id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        manage_token:
+          type: string
+        status:
+          type: string
+        source:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - event_id
+      - name
+      - email
+      - manage_token
+      - status
+      - source
+      - created_at
